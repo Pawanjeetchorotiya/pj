@@ -1,4 +1,4 @@
-/* PJ RGHS Suite - page bridge (runs in the MAIN world on the Transaction ID Tracker pages and the Payment Tracker).
+/* PJ RGHS One - page bridge (runs in the MAIN world on the Transaction ID Tracker pages and the Payment Tracker).
    Reads every row of the portal DataTable that has a Transaction Id column through the DataTables API
    (all pages, not only the visible one) and sends it to the content script with window.postMessage.
    Also applies row filters for the panel. */

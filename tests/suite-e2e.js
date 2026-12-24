@@ -1,4 +1,4 @@
-// Whole-extension test: loads the unpacked PJ RGHS Suite into Chromium and drives mock portal pages.
+// Whole-extension test: loads the unpacked PJ RGHS One into Chromium and drives mock portal pages.
 //   RGHS tmsBisTrack1 (DataTable, 3 pages)  -> records saved for the daily sheet
 //   RGHS tmsPaymentTrack (DataTable)        -> payment card + payments saved
 //   Hospedia report page                    -> bill breakdown saved by itself
@@ -157,7 +157,7 @@ const otherPage = () => '<!doctype html><meta charset="utf-8"><body><div style="
   await dl.saveAs(file);
   ok('S6 Excel file name like the hand-made one', dl.suggestedFilename() === 'RGHS_OCT_26_OPD.xlsx', dl.suggestedFilename());
   const wb = XLSX.read(fs.readFileSync(file));
-  ok('S6 31 day sheets then Summary, Check, Payments', wb.SheetNames.length === 34 && wb.SheetNames[0] === '1' && wb.SheetNames[30] === '31' && wb.SheetNames.slice(31).join() === 'Summary,Check,Payments', wb.SheetNames.join());
+  ok('S6 31 day sheets then Summary, Check, Consultations, Payments', wb.SheetNames.length === 35 && wb.SheetNames[0] === '1' && wb.SheetNames[30] === '31' && wb.SheetNames.slice(31).join() === 'Summary,Check,Consultations,Payments', wb.SheetNames.join());
   const s1 = XLSX.utils.sheet_to_json(wb.Sheets['1'], { header: 1, defval: '' });
   const s2 = XLSX.utils.sheet_to_json(wb.Sheets['2'], { header: 1, defval: '' });
   ok('S6 header row identical to the hand-made sheet', s1[0].join('|') === 'CLAIMSUBMISSIONYEAR|CLAIMSUBMISSIONMONTH|Patient Name|Gender|Age|RGHS Card No.|Transaction Id Created On|Transaction Id|Hospital Claim Amount|TREATING DOCTOR NAME|PANEL|DIFF|CONSULT|X RAY|CT SCAN|USG|CBCT|OPG|OCT|OTHERS|LAB', s1[0].join('|'));
@@ -185,7 +185,7 @@ const otherPage = () => '<!doctype html><meta charset="utf-8"><body><div style="
   ok('S7 TID and Card No. stay text (no 2.0261E+15)', ws1.H2.t === 's' && ws1.F2.t === 's', JSON.stringify([ws1.H2, ws1.F2]));
   ok('S7 created-on is a real date shown dd-mm-yyyy', ws1.G2.t === 'n' && /01-10-2026/.test(XLSX.utils.format_cell(ws1.G2)), JSON.stringify(ws1.G2));
   const pays = XLSX.utils.sheet_to_json(wb.Sheets.Payments, { header: 1, defval: '' });
-  ok('S7 Payments sheet: 12 rows, deduction row', pays.length === 13 && pays.some((r) => r[4] === 50 && r[7] === 'UTR777003'), JSON.stringify(pays.slice(0, 5)));
+  ok('S7 Payments sheet: 12 rows, deduction row', pays.length === 13 && pays.some((r) => r[4] === 50 && r[6] === 1892 && r[8] === 'UTR777003'), JSON.stringify([pays[0], pays[4]]));
 
   // 5) pop-up + OPD page
   const pop = await ctx.newPage(); watch(pop, 'popup');

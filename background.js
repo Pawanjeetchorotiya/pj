@@ -1,8 +1,8 @@
-/* PJ RGHS Suite - background service worker
+/* PJ RGHS One - background service worker
    - Hospedia report -> OPD claim rows (for the claim filler) and bill breakdown (for the daily sheet)
    - RGHS tracker / payment rows -> saved per month for the daily sheet
    - upload list, toolbar badge, daily notification */
-try { importScripts('shared.js', 'engine.js', 'sheet.js'); } catch (e) { /* ignore */ }
+try { importScripts('shared.js', 'engine.js', 'sheet.js', 'querylogic.js', 'autologic.js', 'docs.js', 'onecore.js', 'bg-one.js'); } catch (e) { console.error('PJ RGHS One', e); }
 const PJ = self.PJ;
 const DS = self.DailySheet;
 
@@ -116,7 +116,8 @@ async function badgeCount() {
   const r = await PJ.get(['uploads', 'settings']);
   const s = Object.assign({}, PJ.DEFAULTS, r.settings || {});
   if (!s.alertBadge) return 0;
-  return PJ.scopeUploads(r.uploads || {}, { scope: s.tickerScope === 'all' ? 'all' : 'month' }).length;
+  const ups = PJ.scopeUploads(r.uploads || {}, { scope: s.tickerScope === 'all' ? 'all' : 'month' }).length;
+  return ups + (self.PJOneCounts ? await self.PJOneCounts() : 0); // queries and appeals that wait for a person
 }
 
 async function updateBadge() {
@@ -125,7 +126,7 @@ async function updateBadge() {
     await chrome.action.setBadgeText({ text: n > 0 ? String(n > 99 ? '99+' : n) : '' });
     await chrome.action.setBadgeBackgroundColor({ color: '#dc2626' });
     try { await chrome.action.setBadgeTextColor({ color: '#ffffff' }); } catch (e) { /* older Chrome */ }
-    await chrome.action.setTitle({ title: n > 0 ? 'PJ RGHS Suite - ' + n + ' TID' + (n > 1 ? 's' : '') + ' to upload' : 'PJ RGHS Suite' });
+    await chrome.action.setTitle({ title: n > 0 ? 'PJ RGHS One - ' + n + ' kaam baaki' : 'PJ RGHS One' });
   } catch (e) { /* ignore */ }
 }
 

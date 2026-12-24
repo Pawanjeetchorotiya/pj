@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PJ RGHS Payments</title>
+<link rel="icon" href="icons/icon192.png">
+<link rel="stylesheet" href="app.css">
+<style>
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{padding:7px 13px;border-radius:99px;background:var(--chip);border:1px solid var(--line);font-weight:650;font-size:13px}
+.tabs button.on{background:var(--acc);color:#fff;border-color:transparent}
+.tabs button b{margin-left:6px;font-variant-numeric:tabular-nums}
+.sel{padding:7px 10px;border-radius:12px;border:1px solid var(--line);background:var(--chip);min-height:38px;font:inherit;color:inherit}
+table.pt{width:100%;border-collapse:collapse;font-size:13px}
+table.pt th{position:sticky;top:0;background:var(--bg);text-align:right;padding:7px 8px;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);white-space:nowrap}
+table.pt td{padding:6px 8px;border-top:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+table.pt .l{text-align:left}
+table.pt td.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.act{padding:3px 10px;border-radius:99px;background:rgba(99,102,241,.14);color:var(--pri);font-weight:700;font-size:12px}
+.note{color:var(--mut);font-size:12.5px;margin-top:8px}
+.how{font-size:13px;line-height:1.6}.how b{color:var(--tx)}.how ol{padding-left:20px}
+.search{padding:7px 12px;border-radius:12px;border:1px solid var(--line);background:var(--chip);min-width:200px;margin-left:auto;font:inherit;color:inherit}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="logo" id="logo"></span>
+  <div class="tt"><b>PJ RGHS Payments</b><small id="sub">Payment Tracker + Transaction ID Tracker</small></div>
+  <button class="ib" id="themeBtn" title="Light / dark" aria-label="Light or dark theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+</header>
+<nav class="nav"><a href="../one.html">Aaj ka kaam</a><a href="index.html">Daily sheet</a><a href="payments.html" class="on">Payments</a></nav>
+<main>
+  <section class="controls card">
+    <label class="fld"><span>Payment month</span><select id="month" class="sel"></select></label>
+    <div class="fld"><span>Department</span><div class="seg" id="dept"><button data-v="ALL">All</button><button data-v="OPD">OPD</button><button data-v="IPD">IPD</button><button data-v="DC">Day Care</button></div></div>
+    <button class="btn" id="fetch" title="Opens the Payment Tracker. Search the dates there: the table is saved by itself.">Open Payment Tracker</button>
+    <button class="btn" id="dl">Download Excel</button>
+    <label class="btn" style="cursor:pointer">Import portal Excel<input type="file" id="imp" accept=".xlsx,.xls,.csv" multiple hidden></label>
+  </section>
+  <section class="card note" id="nameNote" hidden></section>
+  <section class="kpis" id="kpis"></section>
+  <section class="card">
+    <div class="h"><div class="tabs" id="tabs"></div><input class="search" id="q" type="search" placeholder="Search TID, name, UTR…"></div>
+    <div id="box"></div>
+    <p class="note" id="note"></p>
+  </section>
+  <section class="card how">
+    <h2>How to fill this page</h2>
+    <ol>
+      <li><b>Payments:</b> RGHS → Payment Tracker → choose the dates → <b>SEARCH</b>. The PJ card says "Saved": every row of the table is saved (patient name, claim, TPA / CU amount, TDS, UTR, voucher, credit date).</li>
+      <li><b>Claim amount, status, names:</b> RGHS → Transaction ID Tracker (View) → search the dates. Saved by itself.</li>
+      <li><b>Less paid</b> = claim amount − CU approved amount. <b>Appeal</b> opens the ready draft in PJ RGHS One (IPD / Day Care only).</li>
+    </ol>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="../lib/xlsx.full.min.js"></script>
+<script src="kv.js"></script>
+<script src="../shared.js"></script>
+<script src="../sheet.js"></script>
+<script src="../paylogic.js"></script>
+<script src="payments.js"></script>
+</body>
+</html>

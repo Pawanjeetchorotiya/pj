@@ -1,10 +1,10 @@
-/* PJ RGHS Suite - toolbar pop-up */
+/* PJ RGHS One - toolbar pop-up */
 (function () {
   'use strict';
   const PJ = self.PJ;
   const esc = PJ.esc, fmt = PJ.fmt;
   const $ = id => document.getElementById(id);
-  const HOSPEDIA = 'http://117.211.8.251/';
+  let HOSPEDIA = 'http://117.211.8.251/'; // changed when another hospital software is connected in PJ RGHS One
 
   const FAVS = [
     { name: 'Transaction ID Tracker', url: /tmsBisTrack(?!1)/i, title: /^transaction\s*id\s*tracker(?!.*download)/i },
@@ -194,7 +194,13 @@
 
   /* ---------- events ---------- */
   $('logoPick').addEventListener('click', e => { const b = e.target.closest('.lp'); if (b) saveSettings({ logo: b.dataset.v }); });
-  $('ver').textContent = 'PJ RGHS Suite · v' + ((chrome.runtime.getManifest && chrome.runtime.getManifest().version) || PJ.VERSION) + ' · data stays in this Chrome';
+  $('ver').textContent = 'PJ RGHS One · v' + ((chrome.runtime.getManifest && chrome.runtime.getManifest().version) || PJ.VERSION) + ' · data stays in this Chrome';
+  $('actOne').addEventListener('click', () => PJ.send({ type: 'open:one', hash: 'kaam' }).then(() => window.close()));
+  chrome.storage.local.get(['cases', 'hospital'], (r) => {
+    if (r.hospital && r.hospital.url) try { HOSPEDIA = new URL(r.hospital.url).origin + '/'; } catch (e) { /* keep */ }
+    const c = Object.values(r.cases || {}).filter((k) => k.state === 'todo'), q = c.filter((k) => k.kind === 'query').length;
+    if (c.length) { $('oneT').textContent = c.length + ' kaam baaki'; $('oneS').textContent = [q ? q + ' query ka jawab' : '', c.length - q ? (c.length - q) + ' appeal' : ''].filter(Boolean).join(', '); }
+  });
   $('actSheet').addEventListener('click', openSheet);
   $('openSheet').addEventListener('click', openSheet);
   $('actTracker').addEventListener('click', () => openUrl(state.trackerUrl || PJ.TRACKER_URL));

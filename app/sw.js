@@ -1,12 +1,15 @@
 /* PJ RGHS Daily Sheet - offline cache for the mobile app */
-const CACHE = 'pj-rghs-4.0.0';
-const FILES = ['./', './index.html', './app.css', './app.js', './manifest.webmanifest', './icons/icon192.png', './icons/icon512.png',
-  '../lib/xlsx.full.min.js', '../shared.js', '../engine.js', '../sheet.js'];
+const CACHE = 'pj-rghs-app-5.0.0';
+const FILES = ['./index.html', './app.css', './app.js', './kv.js', './payments.html',
+  './payments.js', './icons/icon192.png', './icons/icon512.png', '../docs.js', '../guide.js', '../demo.js',
+  '../autologic.js', '../querylogic.js', '../paylogic.js', '../hospdf.js', '../shared.js', '../sheet.js',
+  '../engine.js', '../data/doctors.json', '../lib/xlsx.full.min.js', '../lib/pdf-lib.min.js', '../lib/pdf.min.js', '../lib/pdf.worker.min.js', '../fonts/mukta-latin-400-normal.woff2',
+  '../fonts/mukta-latin-600-normal.woff2', '../fonts/mukta-latin-700-normal.woff2', '../fonts/mukta-devanagari-400-normal.woff2', '../fonts/mukta-devanagari-600-normal.woff2', '../fonts/mukta-devanagari-700-normal.woff2'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => /^pj-rghs-(\d|app)/.test(k) && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 // network first (so updates arrive), cache when offline
 self.addEventListener('fetch', (e) => {

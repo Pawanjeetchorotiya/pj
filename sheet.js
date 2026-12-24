@@ -1,4 +1,4 @@
-/* PJ RGHS Suite - daily sheet logic (pure: no browser APIs, so it runs in the extension, the mobile app and Node tests).
+/* PJ RGHS One - daily sheet logic (pure: no browser APIs, so it runs in the extension, the mobile app and Node tests).
  *
  * Builds the month workbook the hospital makes by hand every day:
  *   one sheet per day ("1" .. "31") with the columns
@@ -56,7 +56,7 @@
     if (m) { const mi = MON3.indexOf(m[1].slice(0, 3).toLowerCase()); if (mi >= 0) return isoOk(+m[3], mi + 1, +m[2]); }
     return '';
   }
-  /** RGHS TIDs start with the date they were made: 2026100111464595 -> 2026-10-01 */
+  /** RGHS TIDs start with the date they were made: 2026010110203040 -> 2026-01-01 */
   function tidDate(tid) {
     const m = /^(20\d\d)(\d\d)(\d\d)/.exec(String(tid || ''));
     return m ? isoOk(+m[1], +m[2], +m[3]) : '';
@@ -81,7 +81,8 @@
     ['created', (h) => h.indexOf('transactionidcreatedon') !== -1 || h.indexOf('tidcreatedon') !== -1 || h === 'createdon' || h === 'createddate' || h === 'tiddate'],
     ['claimYear', (h) => h === 'claimsubmissionyear'],
     ['claimMonth', (h) => h === 'claimsubmissionmonth'],
-    ['doctor', (h) => h.indexOf('treatingdoctor') !== -1 || h === 'doctorname' || h === 'doctor']
+    ['doctor', (h) => h.indexOf('treatingdoctor') !== -1 || h === 'doctorname' || h === 'doctor'],
+    ['remark', (h) => /remark|rejectionreason|rejectreason/.test(h)]
   ];
   function detectRghsCols(headers) {
     const H = (headers || []).map(hk);
@@ -140,7 +141,8 @@
         dept: normDept(g('dept')) || (opt.dept || ''),
         claimYear: clean(g('claimYear')),
         claimMonth: clean(g('claimMonth')),
-        doctor: clean(g('doctor'))
+        doctor: clean(g('doctor')),
+        ...(c.remark >= 0 && clean(g('remark')) ? { remark: clean(g('remark')) } : {})
       });
     }
     return out;
@@ -173,7 +175,20 @@
     if (!n) return '';
     return 'DR.' + n.replace(/^DR\.?\s*/, '');
   }
-  /** items: ClaimEngine.parseRows() output. Returns {tid: {tid, mr, patient, date, doctor, total, cats, lines}} */
+  /** RGHS consultation packages: code 1 = Consultation OPD ₹135, code 1A = Consultation OPD ₹350 (special / specialist) */
+  const CONSULT_NORMAL = 135, CONSULT_SPECIAL = 350;
+  function consultKind(amount, item) {
+    const a = Math.round(num(amount));
+    if (/special/i.test(item || '') || a === CONSULT_SPECIAL) return 'special';
+    if (a === CONSULT_NORMAL) return 'normal';
+    return a > 0 ? 'other' : 'free';
+  }
+  /** TIDs in Hospedia are typed by hand - keep only the digits and letters */
+  function cleanTid(t) { return clean(t).replace(/\.0+$/, '').replace(/[\s\-\/]/g, ''); }
+
+  /** items: ClaimEngine.parseRows() output. Returns {tid: {tid, mr, patient, date, doctor, total, cats, lines, consults, special, dupItems}}
+   *  Rows with no TID are joined to the TID of the same patient (MR no.) on the same day - a special consultation
+   *  is often billed as a separate bill without the TID. The rows that still cannot be joined are in summary.__noTid. */
   function hospediaSummary(items) {
     items = items || [];
     const dayFirst = items.some((it) => { const m = /^(\d{1,2})\/(\d{1,2})\//.exec(it.date || ''); return m && +m[1] > 12; });
@@ -181,31 +196,58 @@
     for (const it of items) {
       if (/APPOINTMENT|CONSULT/.test(String(it.type).toUpperCase())) appt[it.mr + '|' + it.date] = doctorFromConsult(it.item);
     }
-    const out = {};
+    // MR no. + bill date -> TID (from the rows that do have a TID). Two different TIDs on one day = not joined.
+    const tidOf = {};
     for (const it of items) {
-      const tid = clean(it.tid).replace(/\.0+$/, '');
-      if (!tid) continue;
+      const t = cleanTid(it.tid), mr = clean(it.mr);
+      if (!t || !mr) continue;
+      const k = mr + '|' + clean(it.date);
+      if (tidOf[k] === undefined) tidOf[k] = t; else if (tidOf[k] !== t) tidOf[k] = null;
+    }
+    const out = {};
+    const noTid = [];
+    for (const it0 of items) {
+      let it = it0;
+      let tid = cleanTid(it.tid);
+      if (!tid) {
+        const mr = clean(it.mr), k = mr + '|' + clean(it.date);
+        if (!num(it.amount) || /registration/i.test(it.item)) continue;
+        if (mr && tidOf[k]) { tid = tidOf[k]; it = Object.assign({}, it, { joined: true }); }
+        else { noTid.push({ mr, patient: clean(it.patient), date: toISO(it.date, dayFirst), item: clean(it.item), type: clean(it.type), amount: num(it.amount) }); continue; }
+      }
       const amt = num(it.amount);
       let h = out[tid];
       if (!h) {
         // Hospedia screen dates are M/D/YYYY unless a day > 12 shows they are D/M/YYYY
-        h = out[tid] = { tid, mr: clean(it.mr), patient: clean(it.patient).replace(/\s+\d{12,}\s*$/, ''), date: toISO(it.date, dayFirst), doctor: '', total: 0, cats: {}, lines: [] };
+        h = out[tid] = { tid, mr: clean(it.mr), patient: clean(it.patient).replace(/\s+\d{12,}\s*$/, ''), date: toISO(it.date, dayFirst), doctor: '', total: 0, cats: {}, lines: [],
+          consults: 0, special: 0, normal: 0, consultAmt: 0, joined: 0, dupItems: [] };
         ALL_CATS.forEach((k) => { h.cats[k] = 0; });
       }
       if (/registration/i.test(it.item) && !amt) continue;
+      if (!h.mr && clean(it.mr)) h.mr = clean(it.mr);
       const cat = categorize(it.item, it.type);
       h.cats[cat] = r2(h.cats[cat] + amt);
       h.total = r2(h.total + amt);
-      h.lines.push({ item: clean(it.item), type: clean(it.type), amount: amt, cat });
+      const line = { item: clean(it.item), type: clean(it.type), amount: amt, cat };
+      if (it.joined) { line.joined = true; h.joined++; }
+      if (h.lines.some((l) => l.item && l.item.toUpperCase() === line.item.toUpperCase() && l.amount === amt && amt)) h.dupItems.push(line.item);
+      h.lines.push(line);
+      if (cat === 'CONSULT' && amt) {
+        h.consults++; h.consultAmt = r2(h.consultAmt + amt);
+        const k = consultKind(amt, it.item);
+        if (k === 'special') h.special++; else if (k === 'normal') h.normal++;
+      }
       if (cat === 'CONSULT' && !h.doctor) h.doctor = doctorFromConsult(it.item);
     }
     for (const tid of Object.keys(out)) {
       const h = out[tid];
       if (!h.doctor) {
-        const first = items.find((it) => clean(it.tid) === tid);
+        const first = items.find((it) => cleanTid(it.tid) === tid);
         if (first && appt[first.mr + '|' + first.date]) { h.doctor = appt[first.mr + '|' + first.date]; h.doctorFrom = 'same-day consultation'; }
       }
     }
+    // not enumerable, so Object.keys / Object.values of the summary stay TIDs only
+    Object.defineProperty(out, '__noTid', { value: noTid, enumerable: false });
     return out;
   }
 
@@ -258,6 +300,43 @@
     const s = String(v || '').replace(/^=\+?/, '').replace(/\s+/g, '');
     if (/^[0-9.+\-]+$/.test(s)) return s.split(/(?=[+\-])/).reduce((a, x) => a + (parseFloat(x) || 0), 0);
     return num(v);
+  }
+
+  /* ---------- doctor list and TID typing helpers ---------- */
+  const docKey = (n) => clean(n).toUpperCase().replace(/^DR\.?\s*/, '').replace(/[^A-Z]/g, '');
+  /** 'PG' | 'UG' | '' from data/doctors.json [{name, type}] */
+  function doctorType(name, doctors) {
+    const k = docKey(name);
+    if (!k || !doctors || !doctors.length) return '';
+    const d = doctors.find((x) => docKey(x.name) === k) || doctors.find((x) => { const y = docKey(x.name); return y.length > 5 && (k.indexOf(y) !== -1 || y.indexOf(k) !== -1); });
+    return d ? String(d.type || '').toUpperCase() : '';
+  }
+  /** a TID in the RGHS set that is 1-2 characters away from tid (typing mistake in Hospedia) */
+  function nearTid(tid, set) {
+    const t = String(tid);
+    let best = '';
+    for (const x of set) {
+      if (!x || x === t) continue;
+      const s = String(x);
+      if (Math.abs(s.length - t.length) > 1 || s.slice(0, 8) !== t.slice(0, 8)) continue;
+      if (editDistance(s, t, 2) <= 2) { if (best) return ''; best = s; }
+    }
+    return best;
+  }
+  function editDistance(a, b, max) {
+    const m = a.length, n = b.length;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const cur = [i];
+      let low = i;
+      for (let j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < low) low = cur[j];
+      }
+      if (low > max) return max + 1;
+      prev = cur;
+    }
+    return prev[n];
   }
 
   /* ---------- building the month ---------- */
@@ -315,7 +394,46 @@
       if (h && row.lab < -0.009) checks.push({ tid: rec.tid, day, name: row.name, kind: 'LAB below 0', detail: 'Hospedia items add up to more than the RGHS claim amount' });
       if (!row.doctor) checks.push({ tid: rec.tid, day, name: row.name, kind: 'No doctor', detail: 'No treating doctor in RGHS or in Hospedia' });
       if (!claimed) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Not claimed yet', detail: rec.status || 'Claim amount is 0' });
-      if (!row.gender || row.age === '' || !row.card) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Patient details missing', detail: 'Gender / Age / Card No. not read. Open the Transaction ID Tracker that shows these columns.' });
+      if (!row.gender || row.age === '' || !row.card) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Patient details missing', detail: 'Gender / Age / Card No. not read. Open the Transaction ID Tracker (View) and search this date.' });
+      // ---- special consultation double check ----
+      if (h) {
+        row.consults = h.consults || 0; row.special = h.special || 0; row.consultAmt = h.consultAmt || 0;
+        if ((h.consults || 0) > 1) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Consultation twice', detail: h.consults + ' consultations in one TID (₹' + h.consultAmt + '). RGHS allows one consultation package per TID - remove the extra one.' });
+        if (h.dupItems && h.dupItems.length) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Same item twice', detail: 'Billed twice in Hospedia: ' + h.dupItems.join(', ') + '. RGHS queries "package billed multiple times".' });
+        if (h.special) {
+          const dt = doctorType(row.doctor || h.doctor, opt.doctors);
+          if (dt === 'UG') checks.push({ tid: rec.tid, day, name: row.name, kind: 'Special consultation', detail: 'Special consultation ₹' + CONSULT_SPECIAL + ' but ' + (row.doctor || h.doctor) + ' is UG. UG doctors get ₹' + CONSULT_NORMAL + ' (code 1).' });
+          else if (!dt) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Special consultation', detail: 'Special consultation ₹' + CONSULT_SPECIAL + ' (code 1A) - doctor "' + (row.doctor || h.doctor || '?') + '" not in your doctor list, check that the doctor is PG.' });
+        }
+        if (h.joined) checks.push({ tid: rec.tid, day, name: row.name, kind: 'Bill had no TID', detail: h.joined + ' Hospedia line(s) without TID were added to this TID (same MR no. and date). Put the TID on that bill in Hospedia.' });
+      }
+    }
+    // the same patient with two TIDs on one day = consultation claimed twice
+    const byPatientDay = {};
+    for (const r of rows) {
+      const who = (r.card || '').replace(/\s/g, '') || ((hos[r.tid] && hos[r.tid].mr) ? 'MR' + hos[r.tid].mr : '');
+      if (!who) continue;
+      const k = who + '|' + r.created;
+      (byPatientDay[k] = byPatientDay[k] || []).push(r);
+    }
+    for (const k of Object.keys(byPatientDay)) {
+      const list = byPatientDay[k];
+      if (list.length < 2) continue;
+      const withConsult = list.filter((r) => (r.consults || 0) > 0);
+      list.forEach((r) => checks.push({ tid: r.tid, day: +r.created.slice(8, 10), name: r.name, kind: 'Two TIDs same day',
+        detail: 'Same patient has ' + list.length + ' TIDs on ' + isoToDmy(r.created) + ' (' + list.map((x) => x.tid).join(', ') + ')' +
+          (withConsult.length > 1 ? ' - consultation is in ' + withConsult.length + ' of them. Keep one consultation.' : '.') }));
+    }
+    // TIDs of this month that are hidden because they are not claimed yet
+    if (!opt.includePending) {
+      let hidden = 0;
+      for (const rec of recs) {
+        if (!rec || !rec.tid || seen.has(rec.tid)) continue;
+        const c = rec.created || tidDate(rec.tid);
+        if (monthOf(c) !== ym || (dept !== 'ALL' && rec.dept && rec.dept !== dept)) continue;
+        hidden++;
+      }
+      if (hidden) checks.push({ tid: '', day: '', name: '', kind: 'Hidden - not claimed', detail: hidden + ' TID(s) of this month are not claimed yet (amount 0 or "claim to be submitted"). Turn on "Pending TIDs too" to list them.' });
     }
     // Hospedia bills of this month that are not in RGHS
     const rghsTids = new Set(recs.map((r) => r && r.tid));
@@ -323,7 +441,14 @@
       const h = hos[tid];
       const d = tidDate(tid) || h.date || '';
       if (monthOf(d) !== ym || rghsTids.has(tid)) continue;
-      checks.push({ tid, day: +d.slice(8, 10) || '', name: h.patient, kind: 'Not in RGHS', detail: 'Hospedia bill ₹' + h.total + ' but the TID was not read from the RGHS tracker' });
+      const near = nearTid(tid, rghsTids);
+      checks.push({ tid, day: +d.slice(8, 10) || '', name: h.patient, kind: 'Not in RGHS', detail: 'Hospedia bill ₹' + h.total + ' but this TID is not in the RGHS tracker data.' +
+        (near ? ' Did you mean ' + near + '? (TID typed wrong in Hospedia)' : ' Search this date on the Transaction ID Tracker (View).') });
+    }
+    // Hospedia bills that have no TID at all
+    for (const x of (opt.noTid || [])) {
+      if (monthOf(x.date) !== ym) continue;
+      checks.push({ tid: '', day: +String(x.date).slice(8, 10) || '', name: x.patient, kind: 'Bill without TID', detail: 'Hospedia: ' + x.item + ' ₹' + x.amount + (x.mr ? ' (MR ' + x.mr + ')' : '') + ' has no TID - not in the sheet.' });
     }
     // order inside a day: TID creation order (the TID holds the time)
     for (const d of Object.keys(days)) days[d].sort((a, b) => tidKey(a.tid).localeCompare(tidKey(b.tid)));
@@ -331,7 +456,7 @@
     checks.sort((a, b) => (a.day || 0) - (b.day || 0) || a.kind.localeCompare(b.kind));
     return { month: ym, dept, days, rows, checks, totals: summarise(rows) };
   }
-  // 2026100111464595 and 202610011035165 have different lengths; compare the time part as HHMMSS
+  // 2026010110203040 and 202601011020304 have different lengths; compare the time part as HHMMSS
   function tidKey(tid) {
     const s = String(tid);
     const m = /^(\d{8})(\d{1,2})(\d{2})(\d{2})(\d*)$/.exec(s);
@@ -340,7 +465,8 @@
   function isoToDmy(s) { return s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.slice(8, 10) + '-' + s.slice(5, 7) + '-' + s.slice(0, 4) : (s || ''); }
 
   function summarise(rows) {
-    const t = { count: rows.length, amount: 0, panel: 0, withHospedia: 0, diffCount: 0, diffAmt: 0, cats: {}, byDoctor: {}, byDay: {}, paid: 0, paidCount: 0 };
+    const t = { count: rows.length, amount: 0, panel: 0, withHospedia: 0, diffCount: 0, diffAmt: 0, cats: {}, byDoctor: {}, byDay: {}, paid: 0, paidCount: 0,
+      consults: 0, special: 0, twice: 0 };
     ALL_CATS.forEach((k) => { t.cats[k] = 0; });
     for (const r of rows) {
       t.amount += r.amount;
@@ -353,11 +479,12 @@
         CATS.forEach((k) => { t.cats[k] += r.cats[k] || 0; });
       }
       t.cats.LAB += r.lab;
+      t.consults += r.consults || 0; t.special += r.special || 0; if ((r.consults || 0) > 1) t.twice++;
       const dn = clean(r.doctor) || '(no doctor)';
-      const doc = t.byDoctor[dn] || (t.byDoctor[dn] = { count: 0, amount: 0 });
-      doc.count++; doc.amount += r.amount;
-      const pa = r.pay && paidAmount(r.pay);
-      if (pa) { t.paid += pa; t.paidCount++; }
+      const doc = t.byDoctor[dn] || (t.byDoctor[dn] = { count: 0, amount: 0, special: 0 });
+      doc.count++; doc.amount += r.amount; doc.special += r.special || 0;
+      const pf = r.pay ? paymentFields(r.pay) : null;
+      if (pf && pf.isPaid && pf.paid) { t.paid += pf.paid; t.paidCount++; }
     }
     t.amount = r2(t.amount); t.panel = r2(t.panel); t.diffAmt = r2(t.diffAmt); t.paid = r2(t.paid);
     ALL_CATS.forEach((k) => { t.cats[k] = r2(t.cats[k]); });
@@ -370,25 +497,53 @@
     const keys = Object.keys((p && p.cols) || {});
     return keys.find((k) => re.test(hk(k)) && !(not && not.test(hk(k))));
   }
-  /** p: {cols: {header: value}} -> amount paid (0 when not found) */
+  /** p: {cols: {header: value}} -> amount paid (0 when not found).
+   *  RGHS Payment Tracker columns: CU Approved Amount | TDS/GST | Final Claim Amount | Final Status | UTR Number | Payment Date */
   function paidAmount(p) {
     if (!p || !p.cols) return 0;
-    const k = payKey(p, /netpaid|paidamount|amountpaid|netamount|netpayable|paymentamount|releasedamount|finalamount|amountreleased/) ||
-      payKey(p, /paid|payable/, /date|status|utr|mode|on$/);
+    const k = payKey(p, /^finalclaimamount$|finalamount|netpaid|paidamount|amountpaid|netamount|netpayable|paymentamount|releasedamount|amountreleased/, /appeal/) ||
+      payKey(p, /paid|payable/, /date|status|utr|mode|on$|appeal/);
     return k ? num(p.cols[k]) : 0;
   }
+  /** One Payment Tracker row -> fields. Works for both RGHS layouts:
+   *  IFMS: Transaction Id | TID Creation Date | Claim Submission Date | Patient Name | RGHS Card No. | Account No. | Bank Name |
+   *        Paid Amount(Rs.) | Payment Creation Date | Final Status | IFSC Code | Response/ UTR Number | Hospital Claim Amount |
+   *        TPA Approved Amount | CU Claim Amount | TDS Deducted | TPA Remarks | Department | Additional Remark |
+   *        Payment Initiation Date | Treasury Voucher No. | Payment Credit Date
+   *  RPP:  CU Approved Amount | TDS/GST | Final Claim Amount | Final Status | UTR Number | Payment Date | Invoice No */
   function paymentFields(p) {
     if (!p || !p.cols) return {};
     const f = (re, not) => { const k = payKey(p, re, not); return k ? p.cols[k] : ''; };
+    const claim = num(f(/hospitalclaimamount/) || f(/facilityclaimamount|^claimamount/, /approv|final|paid|appeal|cu/));
+    const tpa = num(f(/tpaapprovedamount/));
+    const approved = num(f(/cuclaimamount|cuapprovedamount/) || f(/approvedamount|sanctionedamount|admissibleamount|passedamount|approvedamt/, /appeal/));
+    const tds = num(f(/tds|incometax/) || f(/gst/, /gstnumber|gstin/));
+    let deduction = num(f(/disallow|shortpaid/));
+    if (!deduction && claim && approved && claim > approved) deduction = r2(claim - approved);
+    const utr = clean(f(/utr|chequeno|referenceno|transactionref/, /appeal/));
+    const status = clean(f(/finalstatus|paymentstatus|claimstatus/) || f(/status/, /remark/));
+    let paid = paidAmount(p);
+    for (const c of (p.more || [])) paid = r2(paid + paidAmount({ cols: c }));
+    const isPaid = (/[a-z0-9]{6,}/i.test(utr) && !/^(na|n\/a|nil|null|none|-+|0+)$/i.test(utr) && !/in\s*process|pending|hold|reject|return|fail/i.test(status)) ||
+      (/\bpaid\b|success|credited/i.test(status) && !/un\s*paid|not\s*paid/i.test(status));
     return {
-      paid: paidAmount(p),
-      approved: num(f(/approvedamount|sanctionedamount|admissibleamount|passedamount|approvedamt/)),
-      deduction: num(f(/deduct/)),
-      utr: clean(f(/utr|chequeno|referenceno|transactionref/)),
-      date: clean(f(/paymentdate|paidon|paiddate|releasedate|utrdate|releasedon/)),
-      status: clean(f(/paymentstatus|status/))
+      paid, approved, tpa, tds, claim, deduction, utr, status, isPaid,
+      date: clean(f(/paymentcreditdate|paymentdate|paidon|paiddate|releasedate|utrdate|releasedon/, /appeal/)),
+      created: clean(f(/paymentcreationdate/)),
+      initiated: clean(f(/paymentinitiationdate/)),
+      submitted: clean(f(/claimsubmissiondate/)),
+      tidCreated: clean(f(/tidcreationdate|transactionidcreatedon/)),
+      voucher: clean(f(/voucher/)),
+      bank: clean(f(/bankname/)),
+      name: clean(f(/patientname|beneficiaryname/)),
+      card: clean(f(/cardno/)),
+      tpaRemark: clean(f(/tparemark/)),
+      remark: clean(f(/additionalremark|^remarks?$/)),
+      invoice: clean(f(/invoice/)),
+      type: clean(f(/department|claimtype|^type$/))
     };
   }
+
   /** headers + rows of the Payment Tracker -> {tid: {tid, cols:{header:value}}} */
   function paymentsFromTable(headers, rows) {
     const c = detectRghsCols(headers);
@@ -399,7 +554,8 @@
       if (!looksTid(tid)) continue;
       const cols = {};
       headers.forEach((h, i) => { const k = clean(h); if (k && i !== c.tid && clean(cells[i]) !== '' && !/^(s\.?\s*no\.?|sr\.?\s*no\.?|action|view|#)$/i.test(k)) cols[k] = clean(cells[i]); });
-      out[tid] = { tid, cols };
+      if (out[tid] && JSON.stringify(out[tid].cols) !== JSON.stringify(cols)) (out[tid].more = out[tid].more || []).push(cols);
+      else out[tid] = { tid, cols };
     }
     return out;
   }
@@ -461,12 +617,22 @@
     const wc = X.utils.aoa_to_sheet(chk);
     wc['!cols'] = [{ wch: 6 }, { wch: 19 }, { wch: 24 }, { wch: 22 }, { wch: 80 }];
     X.utils.book_append_sheet(wb, wc, 'Check');
+    const con = built.rows.filter((r) => r.consults);
+    if (con.length) {
+      const cr = [['Day', 'Transaction Id', 'Patient Name', 'TREATING DOCTOR NAME', 'Consultations', 'Special (₹' + CONSULT_SPECIAL + ')', 'Consultation amount', 'Check']];
+      con.forEach((r) => cr.push([+r.created.slice(8, 10), String(r.tid), r.name, r.doctor, r.consults, r.special, r.consultAmt,
+        built.checks.filter((c) => c.tid === r.tid && /Consultation|Special|Two TIDs|Same item/.test(c.kind)).map((c) => c.kind).join(', ')]));
+      const wk = X.utils.aoa_to_sheet(cr);
+      wk['!cols'] = [{ wch: 6 }, { wch: 19 }, { wch: 24 }, { wch: 24 }, { wch: 13 }, { wch: 13 }, { wch: 18 }, { wch: 40 }];
+      X.utils.book_append_sheet(wb, wk, 'Consultations');
+    }
     const paid = built.rows.filter((r) => r.pay);
     if (paid.length) {
-      const pr = [['Transaction Id', 'Patient Name', 'Hospital Claim Amount', 'Approved', 'Deduction', 'Paid', 'Payment date', 'UTR / Ref', 'Payment status']];
-      paid.forEach((r) => { const p = paymentFields(r.pay); pr.push([String(r.tid), r.name, r.amount, p.approved || '', p.deduction || '', p.paid || '', p.date, p.utr, p.status]); });
+      const pr = [['Transaction Id', 'Patient Name', 'Hospital Claim Amount', 'CU Approved', 'Less paid', 'TDS/GST', 'Final amount', 'Payment date', 'UTR / Ref', 'Status']];
+      paid.forEach((r) => { const p = paymentFields(r.pay); const less = r.amount && p.approved && r.amount > p.approved ? r2(r.amount - p.approved) : '';
+        pr.push([String(r.tid), r.name, r.amount, p.approved || '', less, p.tds || '', p.paid || '', p.date, p.utr, p.status]); });
       const wp = X.utils.aoa_to_sheet(pr);
-      wp['!cols'] = [{ wch: 19 }, { wch: 24 }, { wch: 12 }, { wch: 11 }, { wch: 11 }, { wch: 11 }, { wch: 14 }, { wch: 22 }, { wch: 18 }];
+      wp['!cols'] = [{ wch: 19 }, { wch: 24 }, { wch: 12 }, { wch: 11 }, { wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 13 }, { wch: 22 }, { wch: 22 }];
       X.utils.book_append_sheet(wb, wp, 'Payments');
     }
     return wb;
@@ -516,16 +682,35 @@
     return {
       saveRecords: (records) => put('r', (records || []).filter((r) => r && r.tid), (r) => bucketOf(r.tid, r.created),
         (o, n) => mergeRecord(o, Object.assign({}, n, { seenAt: Date.now() }))),
-      saveHospedia: (map) => put('h', Object.values(map || {}).filter((h) => h && h.tid), (h) => bucketOf(h.tid, h.date),
-        (o, n) => { const c = Object.assign({}, n, { at: Date.now() }); delete c.lines; return c; }),
+      saveHospedia: async (map) => {
+        const r = await put('h', Object.values(map || {}).filter((h) => h && h.tid), (h) => bucketOf(h.tid, h.date),
+          (o, n) => { const c = Object.assign({}, n, { at: Date.now() }); c.lines = (n.lines || []).map((l) => ({ i: l.item, a: l.amount, c: l.cat })); return c; });
+        const nt = (map && map.__noTid) || [];
+        if (nt.length) {
+          const g = group(nt, (x) => monthOf(x.date) || 'misc');
+          for (const b of Object.keys(g)) {
+            const key = 'hx:' + b;
+            const cur = (await kv.get(key)) || {};
+            for (const x of g[b]) cur[[x.mr, x.date, x.item, x.amount].join('|')] = x;
+            await kv.set(key, cur);
+          }
+        }
+        // a TID that now has a bill is no longer "without TID"
+        return r;
+      },
       savePayments: (map) => put('p', Object.values(map || {}).filter((p) => p && p.tid), (p) => bucketOf(p.tid),
         (o, n) => ({ tid: n.tid, cols: Object.assign({}, o && o.cols, n.cols), at: Date.now() })),
       async loadMonth(ym) {
-        return { records: (await kv.get('r:' + ym)) || {}, hospedia: (await kv.get('h:' + ym)) || {}, payments: (await kv.get('p:' + ym)) || {} };
+        const hospedia = (await kv.get('h:' + ym)) || {};
+        const nt = Object.values((await kv.get('hx:' + ym)) || {});
+        // drop "no TID" rows that were later billed with a TID (same MR, date and amount)
+        const billed = new Set(Object.values(hospedia).map((h) => h.mr + '|' + h.date));
+        return { records: (await kv.get('r:' + ym)) || {}, hospedia, payments: (await kv.get('p:' + ym)) || {},
+          noTid: nt.filter((x) => !(x.mr && billed.has(x.mr + '|' + x.date))) };
       },
       index: async () => (await kv.get('dataIndex')) || {},
       async clearMonth(ym) {
-        for (const k of ['r', 'h', 'p']) await kv.set(k + ':' + ym, {});
+        for (const k of ['r', 'h', 'p', 'hx']) await kv.set(k + ':' + ym, {});
         const idx = (await kv.get('dataIndex')) || {};
         delete idx[ym];
         await kv.set('dataIndex', idx);
@@ -551,7 +736,8 @@
 
   const api = { makeStore, classifySheet, HEADERS, CATS, ALL_CATS, toISO, tidDate, bucketOf, monthOf, monthName, daysIn, detectRghsCols, recordsFromTracker,
     categorize, hospediaSummary, sheetDoctor, readDailySheet, buildMonth, monthWorkbook, daySheet, fileName, mergeRecord,
-    paymentsFromTable, paidAmount, paymentFields, normDept, normGender, isoToDmy, tidKey, evalPlus, looksTid };
+    paymentsFromTable, paidAmount, paymentFields, normDept, normGender, isoToDmy, tidKey, evalPlus, looksTid,
+    consultKind, cleanTid, doctorType, nearTid, CONSULT_NORMAL, CONSULT_SPECIAL };
   root.DailySheet = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

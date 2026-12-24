@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "PJ RGHS Suite",
-  "short_name": "PJ RGHS",
-  "version": "4.0.0",
-  "description": "RGHS claim status, OPD claim filler, payment summary and the daily RGHS + Hospedia Excel sheet - in one tool.",
+  "name": "PJ RGHS One",
+  "short_name": "PJ RGHS One",
+  "version": "5.0.0",
+  "description": "RGHS claim desk: query auto reply, reject and less-paid appeals, reminders, OPD claim filler, payments and daily sheet.",
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -11,7 +11,7 @@
     "128": "icons/icon128.png"
   },
   "action": {
-    "default_title": "PJ RGHS Suite",
+    "default_title": "PJ RGHS One",
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
@@ -23,38 +23,104 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": ["storage", "unlimitedStorage", "notifications"],
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "notifications",
+    "alarms",
+    "scripting"
+  ],
   "host_permissions": [
     "https://rghs.rajasthan.gov.in/*",
     "http://117.211.8.251/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://rghs.rajasthan.gov.in/RGHS/*", "https://rghs.rajasthan.gov.in/rghs/*"],
-      "js": ["bridge.js"],
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/*",
+        "https://rghs.rajasthan.gov.in/rghs/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
       "world": "MAIN",
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://rghs.rajasthan.gov.in/RGHS/*", "https://rghs.rajasthan.gov.in/rghs/*"],
-      "js": ["shared.js", "sheet.js", "status.js"],
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/*",
+        "https://rghs.rajasthan.gov.in/rghs/*"
+      ],
+      "js": [
+        "shared.js",
+        "sheet.js",
+        "status.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://rghs.rajasthan.gov.in/RGHS/tmsOPDDetails*", "https://rghs.rajasthan.gov.in/rghs/tmsOPDDetails*"],
-      "js": ["lib/xlsx.full.min.js", "content.js"],
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/tmsOPDDetails*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsOPDDetails*"
+      ],
+      "js": [
+        "lib/xlsx.full.min.js",
+        "content.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["http://117.211.8.251/*"],
-      "js": ["hospedia.js"],
+      "matches": [
+        "http://117.211.8.251/*"
+      ],
+      "js": [
+        "hospedia.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsShortPayment*",
+        "https://rghs.rajasthan.gov.in/rghs/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsShortPayment*"
+      ],
+      "js": [
+        "pagehelp.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsShortPayment*",
+        "https://rghs.rajasthan.gov.in/rghs/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsShortPayment*"
+      ],
+      "js": [
+        "querylogic.js",
+        "assist.js"
+      ],
       "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
     {
-      "resources": ["data/*.json"],
-      "matches": ["https://rghs.rajasthan.gov.in/*"]
+      "resources": [
+        "data/*.json"
+      ],
+      "matches": [
+        "https://rghs.rajasthan.gov.in/*"
+      ]
     }
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ]
 }

@@ -1,22 +1,56 @@
-PJ RGHS Suite  (v4.0.0)
-=======================
-One Chrome extension instead of two. It joins
-  - "PJ RGHS Claim Status" (v3.2)  - claim status panel, upload ticker, alerts
-  - "PJ Auto OPD Claim"   (v3.2)  - makes the OPD claim list from Hospedia and fills the RGHS form
-and adds
-  - the DAILY SHEET: the month Excel (sheets 1..31) you used to make by hand from RGHS + Hospedia
-  - the Payment Tracker summary (tmsPaymentTrack)
-  - tmsBisTrack1 (Gender, Age, RGHS Card No. are read from it)
-  - a mobile app (app/ folder) for the phone
+PJ RGHS One  (v5.0.0)
+=====================
+One tool for the whole RGHS claim desk: query replies, appeals, reminders, OPD claims, payments, daily sheet.
 
-INSTALL (2 minutes)
-  1. Unzip. You get a folder "pj-rghs-suite" with manifest.json inside.
-  2. Chrome: open  chrome://extensions  and turn ON "Developer mode" (top right).
-  3. REMOVE the old "PJ RGHS Claim Status" and "PJ Auto OPD Claim". This suite has both.
-     (If an old one is still there, a small card on the portal reminds you.)
-  4. "Load unpacked" -> choose the "pj-rghs-suite" folder.
-  5. Pin it: puzzle icon -> pin "PJ RGHS Suite".
-  6. Press F5 on every RGHS and Hospedia tab that is already open.
+INSTALL (PC, Chrome)
+  1. Unzip. You get a folder "pj-rghs-one" with manifest.json inside. Keep the folder: Chrome runs the tool from it.
+  2. Old PJ tool installed? First make a backup there (Daily sheet page > Backup), then turn it OFF.
+     Remove it only after the new one works for you.
+  3. chrome://extensions > "Developer mode" ON > "Load unpacked" > choose the "pj-rghs-one" folder.
+  4. Pin it: puzzle icon > pin "PJ RGHS One". Press F5 on RGHS and hospital software tabs that are open.
+  5. Toolbar icon > "Aaj ka kaam kholein" > Settings: fill the hospital name and ID (the appeal letter needs them),
+     then "Backup kholein" for the old data.
+
+PEHLE DIN (first day)
+  1. RGHS Transaction ID Tracker: search the last months. Rejected TIDs become appeal cases.
+  2. RGHS Payment Tracker: search the dates. Less-paid IPD / Day Care TIDs become appeal cases.
+  3. RGHS Claim Query Panel: the "Auto reply" panel > "Sab query padhein".
+  4. Hospital software: open the report. The bill of every TID is saved and compared with the claim.
+
+QUERY KA AUTO REPLY
+  1. PJ RGHS One > Query > choose the TID. The question is sorted and the reply is written in English.
+  2. Add the documents it asks for (PDF or photo), or "Scan folder jodein": files whose name or folder has the TID or
+     MR number go to the right case. One PDF is made, with the size limit of Settings.
+  3. "Portal mein bharein": the TID is opened, the reply is typed and the PDF is put in the form.
+  4. YOU check it and press the portal's Submit. The case is then marked as sent and the next ready one opens.
+  A blank like [Doctor ka clinical reason] means the tool does not know this. It never makes up a medical reason.
+  When the claim and the hospital bill are different, the reply is stopped until that is corrected.
+
+AUTO APPEAL
+  Reject / less paid -> case opens by itself with a letter, the reason and the documents needed.
+  Rejected again -> the next round opens by itself (up to 3; change it in Settings > "Zyada se zyada appeal").
+  Less-paid appeal on the portal is only for IPD / Day Care.
+
+SUCHNA (notifications)
+  New query, reject, less paid, last days, payment received. On the screen (Chrome must be running), on the toolbar badge
+  and in the Suchna list. Nothing is read from the portal by itself: open / search the portal pages once a day.
+
+DIN KI LIMIT (deadlines)
+  Query 15 days, appeal 7 days, upload 72 hours, PDF size: Settings shows where each number comes from.
+  Compare them with the newest RGHS order (TAT circular 13-04-2026, SOP 03-06-2026) and correct them there.
+
+HOSPITAL SOFTWARE
+  Hospedia (117.211.8.251) works at once. Another software: Settings > Hospital software > link > "Jodein" > Allow.
+  Its report must have a TID column and an item column; type their names there if they are different.
+
+PHONE
+  Open one.html from the web link in Chrome > menu > "Add to Home screen". On the PC: Settings > Backup banayein;
+  on the phone: Backup kholein. A case can also be typed in on the phone ("Naya case").
+  The older phone app: https://preview--rghs-daily-effectiv.apper.so
+
+NOT TESTED YET
+  The query and appeal pages were tested on copies of the portal pages, not on the live portal with a hospital login.
+  Do the first two TIDs slowly and compare every box before Submit.
 
 EVERY DAY - THE DAILY SHEET (no more copy-paste)
   1. RGHS: open the Transaction ID Tracker (tmsBisTrack1 has Gender / Age / Card No.) and search the dates.
@@ -51,7 +85,7 @@ CLAIM STATUS (same as before)
   Tracker panel: click any number to filter the portal table. Calendar = quick dates.
   Copy = WhatsApp summary. Red badge in the top bar = TIDs waiting for upload.
 
-MOBILE APP
+DAILY SHEET ON THE PHONE
   Phone app (made with Apper):  https://preview--rghs-daily-effectiv.apper.so
   Open it in Chrome on the phone, then browser menu > "Add to Home screen".
   (The app/ folder of this extension is the same app for offline use; it can also be hosted on
@@ -65,3 +99,5 @@ MOBILE APP
 
 PRIVACY
   Everything stays in this Chrome (or on the phone). No patient data is sent anywhere.
+  A backup file has patient data: keep it with you. The added documents are not in the backup.
+  Never put a backup, a real sheet or a patient file in this GitHub repository: it is public.

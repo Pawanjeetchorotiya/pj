@@ -11,7 +11,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json' };
 const server = http.createServer((q, r) => {
   const f = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end(); }
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { if (process.env.PJ_DEBUG) console.log('404', q.url); r.writeHead(404); return r.end(); }
   r.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
 });
 const book = (name, aoa) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Sheet1'); const p = path.join(OUT, name); fs.writeFileSync(p, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' })); return p; };
@@ -23,7 +23,7 @@ const hosp = book('m-hospedia.xlsx', [['MR No', 'Patient Name', 'Date', 'Type', 
   ['M1', 'MOBILE ONE', '10/5/2026', 'APPOINTMENT', T[0], 'B1', 'DR B C KARNAWAT', 1, 350, 350, 0, 350], ['M1', 'MOBILE ONE', '10/5/2026', 'RADIOLOGY', T[0], 'B1', 'X-RAY CHEST PA - 1600', 1, 293, 293, 0, 293],
   ['M2', 'MOBILE TWO', '10/5/2026', 'APPOINTMENT', T[1], 'B2', 'DR DILIP TAK', 1, 350, 350, 0, 350],
   ['M3', 'MOBILE THREE', '10/6/2026', 'APPOINTMENT', T[2], 'B3', 'DR R C SINGHVI', 1, 350, 350, 0, 350], ['M3', 'MOBILE THREE', '10/6/2026', 'RADIOLOGY', T[2], 'B3', 'USG ABDOMEN', 1, 560, 560, 0, 560]]);
-const pay = book('m-payment.xlsx', [['TID', 'Paid Amount', 'UTR No', 'Payment Date'], [T[0], 643, 'UTRM1', '20-10-2026']]);
+const pay = book('m-payment.xlsx', [['TID', 'Paid Amount', 'UTR No', 'Payment Date'], [T[0], 643, 'UTRM00001', '20-10-2026']]);
 (async () => {
   await new Promise((r) => server.listen(0, r));
   const base = 'http://127.0.0.1:' + server.address().port;

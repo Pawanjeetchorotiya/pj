@@ -1,10 +1,10 @@
-/* PJ RGHS Suite - shared helpers (content scripts, pop-up, report page, mobile app and background) */
+/* PJ RGHS One - shared helpers (content scripts, pop-up, report page, mobile app and background) */
 (function (root) {
   'use strict';
   if (root.PJ) return;
   const PJ = {};
 
-  PJ.VERSION = '4.0.0';
+  PJ.VERSION = '5.0.0';
   PJ.PORTAL = 'https://rghs.rajasthan.gov.in';
   PJ.TRACKER_URL = 'https://rghs.rajasthan.gov.in/RGHS/tmsBisTrack';
   PJ.TRACKER1_URL = 'https://rghs.rajasthan.gov.in/RGHS/tmsBisTrack1';
@@ -288,6 +288,68 @@
     const s = Object.assign(await PJ.getSettings(), patch || {});
     await PJ.set({ settings: s });
     return s;
+  };
+
+  /* ---------- talking to the portal page (pagehelp.js, MAIN world) ---------- */
+  let askId = 0;
+  PJ.sleep = ms => new Promise(r => setTimeout(r, ms));
+  /** ask pagehelp.js: {type:'busy'} | {type:'rows', sel} | {type:'len', sel, len} */
+  PJ.ask = function (msg, timeout) {
+    return new Promise(res => {
+      if (typeof window === 'undefined') return res(null);
+      const id = 'q' + (++askId) + '_' + Date.now();
+      const done = (v) => { window.removeEventListener('message', on); clearTimeout(t); res(v); };
+      const on = (ev) => { if (ev.source === window && ev.data && ev.data.src === 'PJ_HELP_ANS' && ev.data.id === id) done(ev.data); };
+      const t = setTimeout(() => done(null), timeout || 4000);
+      window.addEventListener('message', on);
+      window.postMessage(Object.assign({}, msg, { src: 'PJ_HELP_ASK', id }), location.origin);
+    });
+  };
+  /** wait until the portal has finished loading (no request running, no loading circle) for `quiet` ms */
+  PJ.waitIdle = async function (opt) {
+    opt = opt || {};
+    const start = Date.now(), max = opt.timeout || 120000, quiet = opt.quiet || 900;
+    await PJ.sleep(opt.first || 500);
+    let calmSince = 0;
+    while (Date.now() - start < max) {
+      if (opt.stop && opt.stop()) return 'stopped';
+      const b = await PJ.ask({ type: 'busy' }, 3000);
+      const calm = b && !b.active && !b.loader;
+      if (calm) { if (!calmSince) calmSince = Date.now(); if (Date.now() - calmSince >= quiet) return 'idle'; }
+      else calmSince = 0;
+      await PJ.sleep(300);
+    }
+    return 'timeout';
+  };
+  /** choose an option in a portal <select> and let the page react (the portal listens to "change") */
+  PJ.pick = function (sel, value) {
+    const el = typeof sel === 'string' ? document.querySelector(sel) : sel;
+    if (!el) return false;
+    el.value = String(value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return el.value === String(value);
+  };
+  PJ.typeInto = function (sel, text) {
+    const el = typeof sel === 'string' ? document.querySelector(sel) : sel;
+    if (!el) return false;
+    const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const setter = Object.getOwnPropertyDescriptor(proto, 'value').set;
+    setter.call(el, text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  };
+  /** copy text (works on http pages and inside a shadow root too) */
+  PJ.copy = function (t) {
+    const old = () => { const a = document.createElement('textarea'); a.value = t; a.style.cssText = 'position:fixed;left:-999px'; document.body.appendChild(a); a.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) { /* ignore */ } a.remove(); return ok; };
+    try { return navigator.clipboard.writeText(t).then(() => true, old); } catch (e) { return Promise.resolve(old()); }
+  };
+  PJ.daysSince = function (iso) {
+    if (!iso) return '';
+    const d = new Date(iso + 'T00:00:00');
+    if (isNaN(d)) return '';
+    return Math.max(0, Math.round((Date.now() - d.getTime()) / 86400000));
   };
 
   /* ---------- logo ---------- */

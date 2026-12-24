@@ -34,7 +34,7 @@ ok('U7 month: claimed only by default, doctor from Hospedia', b.rows.length === 
 const b2 = DS.buildMonth({ month: '2026-10', records: recs, hospedia: hos, includePending: true });
 ok('U8 pending TIDs on request + flagged', b2.rows.length === 2 && b2.checks.some((c) => c.kind === 'Not claimed yet'));
 const wb = DS.monthWorkbook(X, b);
-ok('U9 workbook: 31 day sheets + Summary + Check', wb.SheetNames.length === 33 && wb.Sheets['1'].H2.v === '2026100110000001' && wb.Sheets['1'].L2.f === '+I2-K2');
+ok('U9 workbook: 31 day sheets + Summary + Check + Consultations', wb.SheetNames.length === 34 && wb.SheetNames.slice(31).join() === 'Summary,Check,Consultations' && wb.Sheets['1'].H2.v === '2026100110000001' && wb.Sheets['1'].L2.f === '+I2-K2');
 const mem = new Map(); const kv = { get: async (k) => mem.get(k), set: async (k, v) => { mem.set(k, v); } };
 (async () => {
   const s = DS.makeStore(kv);
