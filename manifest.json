@@ -1,38 +1,67 @@
 {
   "manifest_version": 3,
-  "name": "PJ Auto OPD Claim",
-  "version": "3.2.0",
-  "description": "Makes the RGHS OPD claim list from the Hospedia report and fills the RGHS claim form. You check the form and press Submit yourself.",
+  "name": "PJ RGHS One",
+  "short_name": "PJ RGHS One",
+  "version": "5.0.0",
+  "description": "RGHS claim desk: query auto reply, reject and less-paid appeals, reminders, OPD claim filler, payments and daily sheet.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "PJ RGHS One",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
   "permissions": [
     "storage",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "notifications",
+    "alarms",
+    "scripting"
   ],
   "host_permissions": [
     "https://rghs.rajasthan.gov.in/*",
     "http://117.211.8.251/*"
   ],
-  "background": {
-    "service_worker": "background.js"
-  },
-  "action": {
-    "default_title": "PJ Auto OPD Claim - show / hide panel",
-    "default_icon": {
-      "16": "icons/16.png",
-      "32": "icons/32.png",
-      "48": "icons/48.png",
-      "128": "icons/128.png"
-    }
-  },
-  "icons": {
-    "16": "icons/16.png",
-    "32": "icons/32.png",
-    "48": "icons/48.png",
-    "128": "icons/128.png"
-  },
   "content_scripts": [
     {
       "matches": [
-        "https://rghs.rajasthan.gov.in/RGHS/tmsOPDDetails*"
+        "https://rghs.rajasthan.gov.in/RGHS/*",
+        "https://rghs.rajasthan.gov.in/rghs/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/*",
+        "https://rghs.rajasthan.gov.in/rghs/*"
+      ],
+      "js": [
+        "shared.js",
+        "sheet.js",
+        "status.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/tmsOPDDetails*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsOPDDetails*"
       ],
       "js": [
         "lib/xlsx.full.min.js",
@@ -48,6 +77,36 @@
         "hospedia.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsShortPayment*",
+        "https://rghs.rajasthan.gov.in/rghs/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsShortPayment*"
+      ],
+      "js": [
+        "pagehelp.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://rghs.rajasthan.gov.in/RGHS/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/RGHS/tmsShortPayment*",
+        "https://rghs.rajasthan.gov.in/rghs/hosQueryPanel*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsRejectedReopenHospital*",
+        "https://rghs.rajasthan.gov.in/rghs/tmsShortPayment*"
+      ],
+      "js": [
+        "querylogic.js",
+        "assist.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -59,5 +118,9 @@
         "https://rghs.rajasthan.gov.in/*"
       ]
     }
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
   ]
 }

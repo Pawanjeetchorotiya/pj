@@ -1,0 +1,24 @@
+{
+  "name": "PJ RGHS One",
+  "short_name": "RGHS One",
+  "description": "RGHS claim desk for hospitals",
+  "start_url": "one.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f2f73",
+  "theme_color": "#0f2f73",
+  "lang": "hi",
+  "icons": [
+    {
+      "src": "app/icons/icon192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "app/icons/icon512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
