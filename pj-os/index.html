@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PJ OS</title>
+<meta name="claude:search" content="PJ OS, a personal desktop that runs in the browser. Liquid glass dock, menu bar, widgets, Spotlight, Control Center and Mission Control over a drawn desert dusk wallpaper, with apps for files, notes, calendar, calculator, photos, music and web links. The name, logo, colours and every glass value can be changed in its Settings.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='15' fill='%233b7bf0'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-family='system-ui' font-size='31' font-weight='800' fill='%23fff'%3EPJ%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="under" aria-hidden="true"></canvas>
+<main id="desk">
+  <div id="widgets" data-layer></div>
+  <div id="windows"></div>
+</main>
+<canvas id="over" aria-hidden="true"></canvas>
+<div id="top">
+  <header id="bar" data-g="bar">
+    <nav id="menus" aria-label="Menu bar"></nav>
+    <div id="status"></div>
+  </header>
+  <div id="snap" hidden></div>
+  <nav id="dock" data-layer aria-label="Dock"><div class="shelf" data-g="dock"></div><div class="row"></div></nav>
+  <div id="label" data-g="label" data-layer hidden></div>
+  <section id="launcher" data-g="launcher" data-layer hidden aria-label="Apps"></section>
+  <section id="cc" data-layer hidden aria-label="Control Center"></section>
+  <section id="spot" data-g="spot" data-layer hidden aria-label="Spotlight"></section>
+  <section id="nc" data-layer hidden aria-label="Notification Center"></section>
+  <div id="toasts" role="status"></div>
+  <div id="menu" data-g="menu" data-layer role="menu" hidden></div>
+  <div id="boot" data-layer hidden><div id="bootname" data-g="boot"></div><p>Click to skip</p></div>
+</div>
+<div id="dim"></div>
+<noscript>PJ OS needs JavaScript.</noscript>
+<script src="glass.js"></script>
+<script src="defaults.js"></script>
+<script src="engine.js"></script>
+<script src="wallpaper.js"></script>
+<script src="core.js"></script>
+<script src="shell.js"></script>
+<script src="apps.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
